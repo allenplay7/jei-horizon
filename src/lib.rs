@@ -28,6 +28,8 @@ mod config;
 mod keys;
 mod drag;
 mod index;
+#[cfg(target_arch = "wasm32")]
+mod pages;
 mod layout;
 mod recipe_gui;
 mod recipes;
@@ -857,7 +859,9 @@ impl State {
     /// world loads) the game's recipe lists one type per tick, then the tag names the recipes
     /// use, so the first lookups have little to read. Each step is one host call or a slice.
     fn tick_work(&mut self, host: &dyn ClientHost) {
+        let busy = !self.recipe_work.is_empty();
         self.pump(host, TICK_BUDGET_MS);
+        if busy { return; }
         if !self.recipe_work.is_empty() {
             return;
         }

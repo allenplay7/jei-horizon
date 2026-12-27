@@ -134,6 +134,7 @@ name = "jei-horizon"
 version = "0.5.1"
 dependencies = [
  "horizon-mod-api",
+ "log",
 ]
 
 [[package]]

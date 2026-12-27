@@ -334,6 +334,8 @@ impl Clock<'_> {
 /// The lazy parts of [`RecipeIndex`]: what has been read and built so far.
 #[derive(Default)]
 pub struct Lazy {
+    #[cfg(target_arch = "wasm32")]
+    pending: Option<crate::pages::Pending>,
     /// Per recipe type, the game's list (one host call each, kept).
     raw: Vec<Option<std::sync::Arc<[Recipe]>>>,
     /// Per recipe type, the text of each special rule (its ingredients and template), to tell
@@ -386,7 +388,7 @@ impl RecipeIndex {
     pub fn prefetch(&mut self, host: &dyn ClientHost) -> bool {
         match (0..RECIPE_STAGES.len()).find(|&s| self.lazy.raw[s].is_none()) {
             Some(s) => {
-                self.lazy.raw[s] = Some(host.recipes_of_type(RECIPE_STAGES[s]));
+                let _ = self.raw(&mut Clock { host, deadline: u64::MAX, worked: false }, s);
                 false
             }
             None => true,
@@ -399,6 +401,19 @@ impl RecipeIndex {
         }
         if !clk.more() {
             return None;
+        }
+        #[cfg(target_arch = "wasm32")]
+        if stage == 0 {
+            clk.did();
+            if self.lazy.pending.is_none() {
+                self.lazy.pending = Some(crate::pages::Pending::start(clk.host, RECIPE_STAGES[stage])
+                    .expect("invalid crafting reply"));
+                return None;
+            }
+            let l = self.lazy.pending.as_mut()?.advance(clk.host).expect("invalid crafting list")?;
+            self.lazy.pending = None;
+            self.lazy.raw[stage] = Some(l.clone());
+            return Some(l);
         }
         let l = clk.host.recipes_of_type(RECIPE_STAGES[stage]);
         clk.did();
